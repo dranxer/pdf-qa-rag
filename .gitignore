@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Vector stores, uploads, model cache
+store/
+uploads/
+*.faiss
+*.pkl
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
