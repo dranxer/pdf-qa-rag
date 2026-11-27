@@ -29,7 +29,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-First run downloads the embedding model (~90 MB) and the SQuAD-tuned BERT reader (~1.3 GB).
+First run downloads the embedding model (~90 MB) and the SQuAD-tuned BERT reader (~430 MB).
 
 ## Quick start — CLI
 
