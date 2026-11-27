@@ -13,6 +13,14 @@ PDF ─► extract ─► chunk ─► embed ─► FAISS index
 question ─────────────► embed ─► top-k retrieve ─► BERT reader ─► answer (+ source chunk)
 ```
 
+## Live demo
+
+Upload a PDF (or use the bundled sample) and ask questions in the browser:
+**https://huggingface.co/spaces/dranxer/pdf-qa-rag** · runs on free CPU hosting, so the first
+request after the Space wakes up can take ~30–60 s.
+
+Run the same UI locally with `uvicorn app.main:app` and open http://localhost:8000.
+
 ## Highlights
 
 - **Extractive + grounded** — every answer is a verbatim span from the PDF, returned with the
@@ -35,10 +43,10 @@ First run downloads the embedding model (~90 MB) and the SQuAD-tuned BERT reader
 
 ```bash
 # 1. Build a vector index from a PDF
-python -m app.ingest --pdf paper.pdf --index store/paper
+python -m app.ingest --pdf paper.pdf --index paper
 
 # 2. Ask questions against it
-python -m app.ask --index store/paper --question "What dataset was used for evaluation?"
+python -m app.ask --index paper --question "What dataset was used for evaluation?"
 ```
 
 Example output:
@@ -81,3 +89,13 @@ Interactive docs at `http://localhost:8000/docs`.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Deploy
+
+The repo ships a `Dockerfile` (CPU-only torch, models baked into the image) and a GitHub
+Action that deploys it to a Hugging Face Docker Space on every push to `main`. One-time setup:
+create a Hugging Face **write** token and add it to this repo as the Actions secret `HF_TOKEN`.
+
+```bash
+docker build -t pdf-qa-rag . && docker run -p 7860:7860 pdf-qa-rag   # http://localhost:7860
+```

@@ -1,0 +1,52 @@
+name: Deploy to Hugging Face Spaces
+
+# Pushes this repo to a Docker Space on every push to main.
+# One-time setup: add a Hugging Face *write* token as the repository secret HF_TOKEN.
+# The Space <your-hf-username>/pdf-qa-rag is created automatically if it does not exist.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Push to Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_NAME: pdf-qa-rag
+        run: |
+          set -euo pipefail
+          if [ -z "${HF_TOKEN}" ]; then
+            echo "::notice::HF_TOKEN secret not set - skipping deploy."
+            exit 0
+          fi
+          user=$(curl -fsS -H "Authorization: Bearer ${HF_TOKEN}" https://huggingface.co/api/whoami-v2 | jq -r .name)
+          space="${user}/${SPACE_NAME}"
+          echo "Deploying to https://huggingface.co/spaces/${space}"
+
+          # create the Space once (409 = already exists)
+          code=$(curl -sS -o /tmp/create.json -w '%{http_code}' -X POST https://huggingface.co/api/repos/create \
+            -H "Authorization: Bearer ${HF_TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"type\":\"space\",\"name\":\"${SPACE_NAME}\",\"sdk\":\"docker\",\"private\":false}")
+          if [ "$code" != "200" ] && [ "$code" != "409" ]; then cat /tmp/create.json; exit 1; fi
+
+          # Spaces read their config from README front matter; add it only in the deployed copy
+          mkdir /tmp/space
+          cp -r app samples requirements.txt Dockerfile .dockerignore LICENSE /tmp/space/
+          {
+            printf -- '---\ntitle: PDF Question Answering (RAG)\nemoji: 📄\ncolorFrom: yellow\ncolorTo: gray\nsdk: docker\napp_port: 7860\npinned: false\nlicense: mit\n---\n\n'
+            cat README.md
+          } > /tmp/space/README.md
+
+          cd /tmp/space
+          git init -q -b main
+          git lfs install --local >/dev/null
+          git lfs track "*.pdf" >/dev/null
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -qm "Deploy ${GITHUB_SHA::7}"
+          git push --force "https://${user}:${HF_TOKEN}@huggingface.co/spaces/${space}" main

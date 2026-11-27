@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF Question-Answering (RAG)</title>
+<style>
+  :root{--bg:#0A0D13;--panel:#11151E;--fg:#D8DEE9;--dim:#7A8394;--border:#1D2430;--amber:#E9A23B;--green:#7BC67B;--red:#E06C6C;--cyan:#5CC8D8;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+  @media (prefers-color-scheme:light){:root{--bg:#F4F6F8;--panel:#FFFFFF;--fg:#1B212B;--dim:#5F6878;--border:#D5DBE3;--amber:#A85E0B;--green:#2E7D32;--red:#C0392B;--cyan:#127885}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:14px;line-height:1.55}
+  main{max-width:820px;margin:0 auto;padding:32px 18px 60px}
+  h1{font-size:20px;margin:0 0 4px;color:var(--amber)}
+  .sub{color:var(--dim);margin:0 0 22px}
+  .sub a{color:var(--cyan)}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+  .step{color:var(--dim);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input[type=text]{flex:1;min-width:220px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:9px 11px;outline:none}
+  input[type=text]:focus{border-color:var(--amber)}
+  input[type=file]{font:inherit;color:var(--dim)}
+  button{font:inherit;color:var(--amber);background:transparent;border:1px solid var(--amber);border-radius:7px;padding:8px 14px;cursor:pointer}
+  button.ghost{color:var(--dim);border-color:var(--border)}
+  button:hover:not(:disabled){background:rgba(233,162,59,.12)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .msg{margin-top:10px;color:var(--dim);min-height:1.5em}
+  .msg.ok{color:var(--green)}.msg.err{color:var(--red)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .chips button{font-size:12px;padding:4px 9px;color:var(--dim);border:1px dashed var(--border)}
+  .answer{font-size:18px;font-weight:700;color:var(--green);margin:4px 0 6px}
+  .meta{color:var(--dim);font-size:12.5px}
+  blockquote{margin:12px 0 0;padding:10px 12px;border-left:3px solid var(--amber);background:var(--bg);border-radius:4px;white-space:pre-wrap;font-size:12.5px;color:var(--dim)}
+  mark{background:rgba(233,162,59,.3);color:var(--fg);border-radius:2px}
+  .hidden{display:none}
+  footer{color:var(--dim);font-size:12px;margin-top:26px}
+  footer a{color:var(--cyan)}
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF Question-Answering (RAG)</h1>
+  <p class="sub">LangChain + FAISS retrieval feeding a SQuAD-tuned BERT reader. Every answer is an exact span from your PDF, shown with its source passage.
+    · <a href="/docs">API docs</a> · <a href="https://github.com/dranxer/pdf-qa-rag" target="_blank" rel="noopener">source</a></p>
+
+  <div class="card">
+    <div class="step">1 · Index a PDF</div>
+    <div class="row">
+      <input type="file" id="file" accept="application/pdf,.pdf">
+      <button id="upload">Upload &amp; index</button>
+      <button id="sample" class="ghost">or use the sample PDF</button>
+    </div>
+    <div class="msg" id="imsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="step">2 · Ask a question</div>
+    <div class="row">
+      <input type="text" id="q" placeholder="Ask something the PDF answers…" autocomplete="off">
+      <button id="ask" disabled>Ask</button>
+    </div>
+    <div class="chips hidden" id="examples"></div>
+    <div class="msg" id="amsg"></div>
+  </div>
+
+  <div class="card hidden" id="result">
+    <div class="step">Answer</div>
+    <div class="answer" id="ans"></div>
+    <div class="meta" id="conf"></div>
+    <blockquote id="src"></blockquote>
+  </div>
+
+  <footer>Free CPU hosting: the first request after the app wakes up can take ~30–60 s while models load.</footer>
+</main>
+<script>
+(function(){
+  var index=null, $=function(id){return document.getElementById(id);};
+  var SAMPLE_QS=["Which vector store is used for retrieval?","What is the reader model fine-tuned on?","Which framework serves the API?","What does the system return with every answer?"];
+  function msg(id,text,cls){ var m=$(id); m.textContent=text; m.className="msg"+(cls?" "+cls:""); }
+  function busy(b){ ["upload","sample","ask"].forEach(function(id){ $(id).disabled=b||(id==="ask"&&!index); }); }
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  async function call(url,opts){ var r=await fetch(url,opts); var j={}; try{j=await r.json();}catch(e){}
+    if(!r.ok) throw new Error(j.detail||("HTTP "+r.status)); return j; }
+  function ready(name,n,sample){ index=name; msg("imsg","Indexed "+n+" chunk(s) as '"+name+"'. Ask away.","ok"); busy(false);
+    var ex=$("examples"); ex.innerHTML=""; ex.classList.toggle("hidden",!sample);
+    if(sample) SAMPLE_QS.forEach(function(q){ var b=document.createElement("button"); b.textContent=q; b.onclick=function(){ $("q").value=q; ask(); }; ex.appendChild(b); });
+    $("q").focus(); }
+  $("upload").onclick=async function(){
+    var f=$("file").files[0]; if(!f){ msg("imsg","Choose a PDF first.","err"); return; }
+    var name=(f.name.replace(/\.pdf$/i,"").replace(/[^A-Za-z0-9_-]+/g,"-").replace(/^-+|-+$/g,"")||"doc").slice(0,64);
+    var fd=new FormData(); fd.append("file",f); fd.append("index",name);
+    busy(true); msg("imsg","Extracting, chunking and embedding… (first run also loads the models)");
+    try{ var j=await call("/ingest",{method:"POST",body:fd}); ready(j.index,j.chunks,false); }
+    catch(e){ msg("imsg",e.message,"err"); busy(false); }
+  };
+  $("sample").onclick=async function(){
+    busy(true); msg("imsg","Indexing the sample PDF (this project's own README)…");
+    try{ var j=await call("/ingest-sample",{method:"POST"}); ready(j.index,j.chunks,true); }
+    catch(e){ msg("imsg",e.message,"err"); busy(false); }
+  };
+  async function ask(){
+    var q=$("q").value.trim(); if(!q||!index) return;
+    busy(true); msg("amsg","Retrieving top passages and running the BERT reader…");
+    try{
+      var j=await call("/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index:index,question:q})});
+      $("ans").textContent=j.answer||"(no answer)";
+      $("conf").textContent="confidence "+(j.confidence*100).toFixed(1)+"%";
+      var s=esc(j.source||""), a=esc(j.answer||""); if(a&&s.indexOf(a)>=0) s=s.replace(a,"<mark>"+a+"</mark>");
+      $("src").innerHTML=s; $("result").classList.remove("hidden"); msg("amsg","");
+    }catch(e){ msg("amsg",e.message,"err"); }
+    busy(false);
+  }
+  $("ask").onclick=ask;
+  $("q").addEventListener("keydown",function(e){ if(e.key==="Enter") ask(); });
+})();
+</script>
+</body>
+</html>
