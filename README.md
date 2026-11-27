@@ -15,11 +15,15 @@ question ─────────────► embed ─► top-k retrieve 
 
 ## Live demo
 
-Upload a PDF (or use the bundled sample) and ask questions in the browser:
-**https://huggingface.co/spaces/dranxer/pdf-qa-rag** · runs on free CPU hosting, so the first
-request after the Space wakes up can take ~30–60 s.
+**https://yash-tewari.netlify.app/rag/** — upload a PDF (or use the bundled sample) and chat with it.
 
-Run the same UI locally with `uvicorn app.main:app` and open http://localhost:8000.
+The demo is a browser edition of this pipeline ([`web/`](web/)): pdf.js extraction, passages split
+along the document's own sections, hybrid retrieval (all-MiniLM-L6-v2 embeddings blended with
+BM25), a RoBERTa SQuAD 2.0 reader via Transformers.js, and replies phrased as full sentences
+around the exact span, with the source line quoted and a "How this answer was found" walkthrough.
+Nothing is uploaded; the models run in the tab.
+
+Run the server UI locally with `uvicorn app.main:app` and open http://localhost:8000.
 
 ## Highlights
 
