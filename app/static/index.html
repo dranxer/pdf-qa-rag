@@ -94,7 +94,7 @@
     catch(e){ msg("imsg",e.message,"err"); busy(false); }
   };
   $("sample").onclick=async function(){
-    busy(true); msg("imsg","Indexing the sample PDF (this project's own README)…");
+    busy(true); msg("imsg","Indexing the sample PDF (the project's design notes)…");
     try{ var j=await call("/ingest-sample",{method:"POST"}); ready(j.index,j.chunks,true); }
     catch(e){ msg("imsg",e.message,"err"); busy(false); }
   };
